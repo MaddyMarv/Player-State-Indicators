@@ -48,7 +48,7 @@ visible = state.bdi and state.bdi.should_show_aggro(sources.player_1)",
 			},
 			type = "rect",
 			values = {
-				material = "content/ui/materials/frames/talents/circular_frame_glow",
+				material = "content/ui/materials/frames/talents/nodes/circular_frame_glow",
 			},
 		},
 	},
