@@ -400,6 +400,16 @@ local function apply_widget_shadow(player_icon_widget, should_shadow)
 	player_icon_widget.dirty = true
 end
 
+local function set_portrait_shadow(self, should_shadow)
+	if should_shadow and mod:get("enable_background_tint") == false then
+		should_shadow = false
+	end
+	if self._bdi_shadow ~= should_shadow then
+		self._bdi_shadow = should_shadow
+		self:_set_shadowing_portrait(should_shadow)
+	end
+end
+
 local function detect_death_or_respawn_status(player, is_dead, show_as_dead)
 	if not player then
 		return nil
@@ -459,121 +469,6 @@ local function detect_death_or_respawn_status(player, is_dead, show_as_dead)
 	return "dead"
 end
 
-local function replace_status_icon(self, status_icon, status_color, ui_renderer, player_override)
-	local player = player_override or self._player or (self._data and self._data.player)
-	local unit = player and player.player_unit
-
-	if not unit then
-		return status_icon, status_color
-	end
-
-	local detected_status = Status.for_unit(unit)
-	if not detected_status then
-		return status_icon, status_color
-	end
-
-	local icon_style = mod:get("icon_style") or "glowing"
-	local new_color = get_status_color(detected_status, icon_style, player)
-	return status_icon, new_color
-end
-
-mod:hook("HudElementPlayerPanelBase", "_set_status_icon", function(func, self, status_icon, status_color, ui_renderer)
-	local player = self._player or (self._data and self._data.player)
-
-	if not is_panel_indicators_enabled(self, player) then
-		local widgets_by_name = self._widgets_by_name
-		local widget = widgets_by_name and widgets_by_name.status_icon
-		if widget then
-			widget.content.texture = nil
-			widget.visible = false
-			widget.dirty = true
-			if self._set_widget_visible then
-				self:_set_widget_visible(widget, false, ui_renderer)
-			end
-		end
-		local player_icon_widget = widgets_by_name and widgets_by_name.player_icon
-		if player_icon_widget then
-			apply_widget_shadow(player_icon_widget, false)
-		end
-		return
-	end
-
-	status_icon, status_color = replace_status_icon(self, status_icon, status_color, ui_renderer, player)
-	func(self, status_icon, status_color, ui_renderer)
-	local unit = player and player.player_unit
-
-	local widgets_by_name = self._widgets_by_name
-	local detected_status = nil
-	if unit then
-		detected_status = Status.for_unit(unit)
-	elseif self._dead or self._show_as_dead then
-		detected_status = detect_death_or_respawn_status(player, self._dead, self._show_as_dead)
-	end
-
-	if not detected_status then
-		local player_icon_widget = widgets_by_name and widgets_by_name.player_icon
-		if player_icon_widget then
-			apply_widget_shadow(player_icon_widget, false)
-		end
-		return
-	end
-
-	local widget = widgets_by_name and widgets_by_name.status_icon
-	if not widget then
-		return
-	end
-
-	local icon_style = mod:get("icon_style") or "glowing"
-
-	local icon_path = get_icon_path(detected_status, icon_style)
-	if not icon_path then
-		icon_style = "plain"
-		icon_path = get_icon_path(detected_status, icon_style)
-		if not icon_path then
-			local player_icon_widget = widgets_by_name and widgets_by_name.player_icon
-			if player_icon_widget then
-				apply_widget_shadow(player_icon_widget, false)
-			end
-			return
-		end
-	end
-
-	widget.content.texture = icon_path
-
-	local texture_style = widget.style.texture
-	if texture_style then
-		local is_personal = is_personal_panel(self, player)
-		local base_size = is_personal and ICON_SIZE_PERSONAL or ICON_SIZE_TEAM
-		local needs_size_boost = detected_status == "luggable"
-			or detected_status == "healing"
-			or detected_status == "helping"
-			or detected_status == "interacting"
-		if
-			(detected_status == "dead" or detected_status == "respawning" or detected_status == "hogtied")
-			and (icon_style == "plain" or icon_style == "plain_slot_color")
-		then
-			needs_size_boost = true
-		end
-		local icon_size = needs_size_boost and (base_size + ICON_SIZE_OFFSET) or base_size
-		if detected_status == "interacting" then
-			icon_size = icon_size + 10
-		end
-		local offset_x, offset_y = get_panel_offsets(self, player)
-		setup_texture_style(texture_style, icon_size, offset_x, offset_y)
-
-		local color = get_status_color(detected_status, icon_style, player)
-		apply_color_to_texture(texture_style, color)
-	end
-
-	widget.visible = true
-	widget.dirty = true
-
-	local player_icon_widget = widgets_by_name and widgets_by_name.player_icon
-	if player_icon_widget then
-		apply_widget_shadow(player_icon_widget, true)
-	end
-end)
-
 local function update_status_icon_widget(self, player)
 	local supported_features = self._supported_features
 	if not supported_features or not supported_features.status_icon then
@@ -593,10 +488,7 @@ local function update_status_icon_widget(self, player)
 		if self._set_widget_visible then
 			self:_set_widget_visible(widget, false)
 		end
-		local player_icon_widget = widgets_by_name and widgets_by_name.player_icon
-		if player_icon_widget then
-			apply_widget_shadow(player_icon_widget, false)
-		end
+		set_portrait_shadow(self, false)
 		if self.set_dirty then
 			self:set_dirty()
 		end
@@ -641,10 +533,7 @@ local function update_status_icon_widget(self, player)
 			widget.dirty = true
 		end
 
-		local player_icon_widget = widgets_by_name and widgets_by_name.player_icon
-		if player_icon_widget then
-			apply_widget_shadow(player_icon_widget, false)
-		end
+		set_portrait_shadow(self, false)
 		return
 	end
 
@@ -655,10 +544,7 @@ local function update_status_icon_widget(self, player)
 		icon_style = "plain"
 		icon_path = get_icon_path(detected_status, icon_style)
 		if not icon_path then
-			local player_icon_widget = widgets_by_name and widgets_by_name.player_icon
-			if player_icon_widget then
-				apply_widget_shadow(player_icon_widget, false)
-			end
+			set_portrait_shadow(self, false)
 			return
 		end
 	end
@@ -696,10 +582,7 @@ local function update_status_icon_widget(self, player)
 		self:_set_widget_visible(widget, true)
 	end
 
-	local player_icon_widget = widgets_by_name and widgets_by_name.player_icon
-	if player_icon_widget then
-		apply_widget_shadow(player_icon_widget, true)
-	end
+	set_portrait_shadow(self, true)
 	if self.set_dirty then
 		self:set_dirty()
 	end
@@ -713,34 +596,6 @@ local function _sync_panel_player(self, player)
 		self._data.player = player
 	end
 end
-
-mod:hook("HudElementPlayerPanelBase", "_set_dead", function(func, self, is_dead, show_as_dead, ui_renderer)
-	func(self, is_dead, show_as_dead, ui_renderer)
-
-	if is_dead or show_as_dead then
-		local player = self._player or (self._data and self._data.player)
-		update_status_icon_widget(self, player)
-	end
-end)
-
-mod:hook("HudElementPlayerPanelBase", "_set_player_respawn_timer", function(func, self, t, timer, is_dead)
-	func(self, t, timer, is_dead)
-
-	if is_dead or self._dead or self._show_as_dead then
-		local player = self._player or (self._data and self._data.player)
-		update_status_icon_widget(self, player)
-	end
-end)
-
-mod:hook("HudElementPlayerPanelBase", "_update_player_features", function(func, self, dt, t, player, ui_renderer)
-	_sync_panel_player(self, player)
-
-	func(self, dt, t, player, ui_renderer)
-
-	if self._dead or self._show_as_dead then
-		update_status_icon_widget(self, player)
-	end
-end)
 
 mod:hook("HudElementPersonalPlayerPanel", "_update_player_features", function(func, self, dt, t, player, ui_renderer)
 	_sync_panel_player(self, player)
@@ -756,7 +611,7 @@ mod:hook("HudElementTeamPlayerPanel", "_update_player_features", function(func, 
 	apply_aggro_glow(self, player)
 end)
 
-mod:hook("HudElementPlayerPanelBase", "_set_shadowing_portrait", function(func, self, should_shadow)
+local function set_shadowing_portrait_hook(func, self, should_shadow)
 	local player = self._player or (self._data and self._data.player)
 	local enable_background_tint = mod:get("enable_background_tint")
 	if enable_background_tint == nil then
@@ -787,7 +642,10 @@ mod:hook("HudElementPlayerPanelBase", "_set_shadowing_portrait", function(func, 
 	if player_icon_widget then
 		apply_widget_shadow(player_icon_widget, should_shadow)
 	end
-end)
+end
+
+mod:hook("HudElementPersonalPlayerPanel", "_set_shadowing_portrait", set_shadowing_portrait_hook)
+mod:hook("HudElementTeamPlayerPanel", "_set_shadowing_portrait", set_shadowing_portrait_hook)
 
 local function _refresh_panels_in_hud(hud)
 	if not hud then
