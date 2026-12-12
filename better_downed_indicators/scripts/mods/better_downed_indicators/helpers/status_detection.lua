@@ -1,3 +1,4 @@
+local mod = get_mod("better_downed_indicators")
 local PlayerUnitStatus = require("scripts/utilities/attack/player_unit_status")
 
 local Status = {}
@@ -70,7 +71,7 @@ function Status.for_unit(unit)
 		auspex_active = true
 	end
 
-	local auspex_mod = get_mod("better_downed_indicators")
+	local auspex_mod = mod
 	if auspex_mod and auspex_mod._auspex_active_units and auspex_mod._auspex_active_units[unit] then
 		auspex_active = true
 	end
@@ -82,7 +83,7 @@ function Status.for_unit(unit)
 	end
 
 	local interaction_status = nil
-	local interaction_mod = get_mod("better_downed_indicators")
+	local interaction_mod = mod
 	if
 		interaction_mod
 		and interaction_mod._interaction_active_units

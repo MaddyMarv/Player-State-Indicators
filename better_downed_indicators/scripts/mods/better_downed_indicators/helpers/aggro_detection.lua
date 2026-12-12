@@ -219,46 +219,7 @@ function AggroDetection.scan(dt)
 		end
 	end
 
-	local enable_daemonhost = mod:get("aggro_daemonhost_enabled")
-	if enable_daemonhost == nil then
-		enable_daemonhost = true
-	end
-	local enable_monstrosity = mod:get("aggro_monstrosity_enabled")
-	if enable_monstrosity == nil then
-		enable_monstrosity = true
-	end
-	local enable_captain = mod:get("aggro_captain_enabled")
-	if enable_captain == nil then
-		enable_captain = true
-	end
-	local enable_disabler = mod:get("aggro_disabler_enabled")
-	if enable_disabler == nil then
-		enable_disabler = true
-	end
-	local enable_sniper = mod:get("aggro_sniper_enabled")
-	if enable_sniper == nil then
-		enable_sniper = true
-	end
-	local enable_pox_burster = mod:get("aggro_pox_burster_enabled")
-	if enable_pox_burster == nil then
-		enable_pox_burster = true
-	end
-	local enable_crusher = mod:get("aggro_crusher_enabled")
-	if enable_crusher == nil then
-		enable_crusher = false
-	end
-	local enable_rager = mod:get("aggro_rager_enabled")
-	if enable_rager == nil then
-		enable_rager = false
-	end
-	local enable_grenadier = mod:get("aggro_grenadier_enabled")
-	if enable_grenadier == nil then
-		enable_grenadier = false
-	end
-	local enable_flamer = mod:get("aggro_flamer_enabled")
-	if enable_flamer == nil then
-		enable_flamer = false
-	end
+	local aggro_enabled = mod._settings.aggro_enabled
 
 	for unit, _ in pairs(side_system.side_by_unit) do
 		if HEALTH_ALIVE[unit] and Unit.alive(unit) then
@@ -279,28 +240,7 @@ function AggroDetection.scan(dt)
 				local aggro_type = _classify_enemy(unit)
 
 				if aggro_type then
-					local allowed = false
-					if aggro_type == AggroDetection.AGGRO_DAEMONHOST then
-						allowed = enable_daemonhost
-					elseif aggro_type == AggroDetection.AGGRO_MONSTROSITY then
-						allowed = enable_monstrosity
-					elseif aggro_type == AggroDetection.AGGRO_CAPTAIN then
-						allowed = enable_captain
-					elseif aggro_type == AggroDetection.AGGRO_DISABLER then
-						allowed = enable_disabler
-					elseif aggro_type == AggroDetection.AGGRO_SNIPER then
-						allowed = enable_sniper
-					elseif aggro_type == AggroDetection.AGGRO_POX_BURSTER then
-						allowed = enable_pox_burster
-					elseif aggro_type == AggroDetection.AGGRO_CRUSHER then
-						allowed = enable_crusher
-					elseif aggro_type == AggroDetection.AGGRO_RAGER then
-						allowed = enable_rager
-					elseif aggro_type == AggroDetection.AGGRO_GRENADIER then
-						allowed = enable_grenadier
-					elseif aggro_type == AggroDetection.AGGRO_FLAMER then
-						allowed = enable_flamer
-					end
+					local allowed = aggro_enabled[aggro_type]
 
 					if allowed then
 						local target_unit = nil

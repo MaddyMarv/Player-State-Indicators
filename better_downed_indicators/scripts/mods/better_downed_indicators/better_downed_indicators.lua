@@ -68,22 +68,49 @@ local AGGRO_DEFAULT_COLORS = {
 	flamer = { 86, 10, 40 },
 }
 
-local function get_aggro_glow_color(aggro_type)
-	local color = mod:get("aggro_" .. aggro_type .. "_color")
-	if color then
-		return color
+local AGGRO_NONE_COLOR = { 0, 255, 255, 255 }
+
+local settings = {
+	status_colors = {},
+	aggro_colors = {},
+	aggro_enabled = {},
+}
+mod._settings = settings
+
+local has_profile_pictures = false
+
+local function refresh_settings()
+	settings.icon_style = mod:get("icon_style") or "glowing"
+	settings.enable_background_tint = mod:get("enable_background_tint") ~= false
+	settings.personal_indicators = mod:get("enable_personal_panel_indicators") ~= false
+	settings.team_indicators = mod:get("enable_team_panel_indicators") ~= false
+	settings.personal_offset_x = mod:get("personal_panel_offset_x") or 0
+	settings.personal_offset_y = mod:get("personal_panel_offset_y") or 0
+	settings.team_offset_x = mod:get("team_panel_offset_x") or 0
+	settings.team_offset_y = mod:get("team_panel_offset_y") or 0
+	settings.enable_floating_markers = mod:get("enable_floating_markers") ~= false
+	settings.floating_icon_style = mod:get("floating_icon_style") or "glowing"
+	settings.floating_icon_size = mod:get("floating_icon_size") or 65
+	settings.aggro_on_self = mod:get("aggro_enable_on_self") ~= false
+	settings.aggro_on_teammates = mod:get("aggro_enable_on_teammates") ~= false
+
+	local status_colors = settings.status_colors
+	for status_name in pairs(Status.icons) do
+		status_colors[status_name] = mod:get(status_name .. "_color") or COLOR_WHITE
 	end
 
-	local defaults = AGGRO_DEFAULT_COLORS[aggro_type]
-	if not defaults then
-		return nil
+	local aggro_colors, aggro_enabled = settings.aggro_colors, settings.aggro_enabled
+	for aggro_type, defaults in pairs(AGGRO_DEFAULT_COLORS) do
+		aggro_colors[aggro_type] = mod:get("aggro_" .. aggro_type .. "_color")
+			or { 255, defaults[1], defaults[2], defaults[3] }
+		aggro_enabled[aggro_type] = mod:get("aggro_" .. aggro_type .. "_enabled")
 	end
-	return {
-		255,
-		defaults[1],
-		defaults[2],
-		defaults[3],
-	}
+end
+
+refresh_settings()
+
+local function get_aggro_glow_color(aggro_type)
+	return settings.aggro_colors[aggro_type]
 end
 
 local function init_aggro_glow_widget(self, glow_size)
@@ -158,50 +185,24 @@ local function is_personal_panel(panel, player)
 end
 
 local function is_panel_indicators_enabled(panel, player)
-	local is_personal = is_personal_panel(panel, player)
-	if is_personal then
-		local enabled = mod:get("enable_personal_panel_indicators")
-		if enabled ~= nil then
-			return enabled
-		end
-		return true
-	else
-		local enabled = mod:get("enable_team_panel_indicators")
-		if enabled ~= nil then
-			return enabled
-		end
-		return true
+	if is_personal_panel(panel, player) then
+		return settings.personal_indicators
 	end
+	return settings.team_indicators
 end
 
 local function get_panel_offsets(panel, player)
-	local is_personal = is_personal_panel(panel, player)
-	if is_personal then
-		local offset_x = mod:get("personal_panel_offset_x") or 0
-		local offset_y = mod:get("personal_panel_offset_y") or 0
-		return offset_x, offset_y
-	else
-		local offset_x = mod:get("team_panel_offset_x") or 0
-		local offset_y = mod:get("team_panel_offset_y") or 0
-		return offset_x, offset_y
+	if is_personal_panel(panel, player) then
+		return settings.personal_offset_x, settings.personal_offset_y
 	end
+	return settings.team_offset_x, settings.team_offset_y
 end
 
 local function is_aggro_glow_enabled(panel, player)
-	local is_personal = is_personal_panel(panel, player)
-	if is_personal then
-		local enabled = mod:get("aggro_enable_on_self")
-		if enabled ~= nil then
-			return enabled
-		end
-		return true
-	else
-		local enabled = mod:get("aggro_enable_on_teammates")
-		if enabled ~= nil then
-			return enabled
-		end
-		return true
+	if is_personal_panel(panel, player) then
+		return settings.aggro_on_self
 	end
+	return settings.aggro_on_teammates
 end
 
 local function apply_aggro_glow(self, player)
@@ -275,8 +276,7 @@ local function get_status_color(detected_status, icon_style, player)
 	local is_plain_only = (Status.icons_glowing[detected_status] == Status.icons[detected_status])
 
 	if icon_style == "plain" or (icon_style == "glowing" and is_plain_only) then
-		local color = mod:get(detected_status .. "_color")
-		return color or { 255, 255, 255, 255 }
+		return settings.status_colors[detected_status] or COLOR_WHITE
 	elseif icon_style == "plain_slot_color" then
 		local player_slot = player and player.slot and player:slot()
 		local player_slot_colors = UISettings.player_slot_colors
@@ -315,8 +315,6 @@ local function setup_texture_style(texture_style, icon_size, offset_x, offset_y)
 	texture_style.offset[1] = offset_x or 0
 	texture_style.offset[2] = offset_y or 0
 
-	local profile_pictures_mod = get_mod("ProfilePictures")
-	local has_profile_pictures = profile_pictures_mod ~= nil
 	if has_profile_pictures then
 		texture_style.offset[3] = 4
 	end
@@ -341,10 +339,7 @@ local function apply_widget_shadow(player_icon_widget, should_shadow)
 		return
 	end
 
-	local enable_background_tint = mod:get("enable_background_tint")
-	if enable_background_tint == nil then
-		enable_background_tint = true
-	end
+	local enable_background_tint = settings.enable_background_tint
 
 	if not player_icon_widget.style then
 		player_icon_widget.style = {}
@@ -401,7 +396,7 @@ local function apply_widget_shadow(player_icon_widget, should_shadow)
 end
 
 local function set_portrait_shadow(self, should_shadow)
-	if should_shadow and mod:get("enable_background_tint") == false then
+	if should_shadow and not settings.enable_background_tint then
 		should_shadow = false
 	end
 	if self._bdi_shadow ~= should_shadow then
@@ -537,7 +532,7 @@ local function update_status_icon_widget(self, player)
 		return
 	end
 
-	local icon_style = mod:get("icon_style") or "glowing"
+	local icon_style = settings.icon_style
 
 	local icon_path = get_icon_path(detected_status, icon_style)
 	if not icon_path then
@@ -613,12 +608,8 @@ end)
 
 local function set_shadowing_portrait_hook(func, self, should_shadow)
 	local player = self._player or (self._data and self._data.player)
-	local enable_background_tint = mod:get("enable_background_tint")
-	if enable_background_tint == nil then
-		enable_background_tint = true
-	end
 
-	if not is_panel_indicators_enabled(self, player) or not enable_background_tint then
+	if not is_panel_indicators_enabled(self, player) or not settings.enable_background_tint then
 		func(self, false)
 		local widgets_by_name = self._widgets_by_name
 		local player_icon_widget = widgets_by_name and widgets_by_name.player_icon
@@ -689,16 +680,22 @@ local function refresh_all_panels()
 end
 
 mod.on_setting_changed = function(setting_id)
+	refresh_settings()
 	refresh_all_panels()
 end
 
 mod.on_settings_changed = mod.on_setting_changed
 
 mod.on_settings_reset = function()
+	refresh_settings()
 	refresh_all_panels()
 end
 
+local api_frame = 0
+
 mod.update = function(dt)
+	api_frame = api_frame + 1
+
 	if not mod:is_enabled() then
 		return
 	end
@@ -922,7 +919,7 @@ mod:hook_require(
 					end
 				end
 
-				if mod:get("enable_floating_markers") == false then
+				if not settings.enable_floating_markers then
 					return result
 				end
 
@@ -936,8 +933,8 @@ mod:hook_require(
 					return result
 				end
 
-				local icon_style = mod:get("floating_icon_style") or "glowing"
-				local floating_icon_size = mod:get("floating_icon_size") or 65
+				local icon_style = settings.floating_icon_style
+				local floating_icon_size = settings.floating_icon_size
 
 				local icon_path = get_icon_path(detected_status, icon_style)
 
@@ -959,8 +956,9 @@ mod:hook_require(
 								widget.style.icon.color[3] = color[3]
 								widget.style.icon.color[4] = color[4]
 							end
-							widget.style.icon.size = { floating_icon_size, floating_icon_size }
-							widget.style.icon.default_size = { floating_icon_size, floating_icon_size }
+							local icon_size, icon_default_size = widget.style.icon.size, widget.style.icon.default_size
+							icon_size[1], icon_size[2] = floating_icon_size, floating_icon_size
+							icon_default_size[1], icon_default_size[2] = floating_icon_size, floating_icon_size
 						end
 					elseif widget.content.texture then
 						widget.content.texture = icon_path
@@ -971,8 +969,10 @@ mod:hook_require(
 								widget.style.texture.color[3] = color[3]
 								widget.style.texture.color[4] = color[4]
 							end
-							widget.style.texture.size = { floating_icon_size, floating_icon_size }
-							widget.style.texture.default_size = { floating_icon_size, floating_icon_size }
+							local texture_size, texture_default_size =
+								widget.style.texture.size, widget.style.texture.default_size
+							texture_size[1], texture_size[2] = floating_icon_size, floating_icon_size
+							texture_default_size[1], texture_default_size[2] = floating_icon_size, floating_icon_size
 						end
 					end
 
@@ -1019,7 +1019,7 @@ mod.on_unload = function(exit_game)
 end
 
 -- HUD Studio integration
-local function _resolve_status_and_player(status)
+local function resolve_status_uncached(status)
 	if not mod:is_enabled() then
 		return nil, nil
 	end
@@ -1067,16 +1067,12 @@ local function _resolve_status_and_player(status)
 			unit = player and player.player_unit
 		end
 
+		local enabled = settings.team_indicators
 		if is_personal then
-			local enabled = mod:get("enable_personal_panel_indicators")
-			if enabled == false then
-				return nil, nil
-			end
-		else
-			local enabled = mod:get("enable_team_panel_indicators")
-			if enabled == false then
-				return nil, nil
-			end
+			enabled = settings.personal_indicators
+		end
+		if not enabled then
+			return nil, nil
 		end
 
 		if unit and Unit.alive(unit) then
@@ -1109,8 +1105,17 @@ local function _resolve_status_and_player(status)
 		if not player and not unit then
 			local player_manager = Managers.player
 			if player_manager then
+				local identity = status.identity
+				local slot = identity and identity.slot
 				if (status.state and status.state.local_player) or status.local_player then
 					player = player_manager:local_player(1)
+				elseif slot then
+					for _, p in pairs(player_manager:players()) do
+						if p:slot() == slot then
+							player = p
+							break
+						end
+					end
 				elseif status.profile and status.profile.name then
 					local name = status.profile.name
 					for _, p in pairs(player_manager:players()) do
@@ -1132,16 +1137,12 @@ local function _resolve_status_and_player(status)
 			is_personal = true
 		end
 
+		local enabled = settings.team_indicators
 		if is_personal then
-			local enabled = mod:get("enable_personal_panel_indicators")
-			if enabled == false then
-				return nil, nil
-			end
-		else
-			local enabled = mod:get("enable_team_panel_indicators")
-			if enabled == false then
-				return nil, nil
-			end
+			enabled = settings.personal_indicators
+		end
+		if not enabled then
+			return nil, nil
 		end
 
 		if unit and Unit.alive(unit) then
@@ -1161,14 +1162,40 @@ local function _resolve_status_and_player(status)
 	return nil, nil
 end
 
+local cached_frame = -1
+local cached_status = {}
+local cached_player = {}
+
+local function _resolve_status_and_player(status)
+	if status == nil then
+		return nil, nil
+	end
+
+	if cached_frame ~= api_frame then
+		cached_frame = api_frame
+		table.clear(cached_status)
+		table.clear(cached_player)
+	end
+
+	local detected_status = cached_status[status]
+	if detected_status == nil then
+		local player
+		detected_status, player = resolve_status_uncached(status)
+		cached_status[status] = detected_status or false
+		cached_player[status] = player or false
+		return detected_status, player
+	end
+
+	return detected_status or nil, cached_player[status] or nil
+end
+
 mod.hud_studio_status_icon = function(status)
 	local detected_status = _resolve_status_and_player(status)
 	if not detected_status then
 		return nil
 	end
 
-	local icon_style = mod:get("icon_style") or "glowing"
-	return get_icon_path(detected_status, icon_style)
+	return get_icon_path(detected_status, settings.icon_style)
 end
 
 mod.hud_studio_status_color = function(status)
@@ -1177,8 +1204,7 @@ mod.hud_studio_status_color = function(status)
 		return nil
 	end
 
-	local icon_style = mod:get("icon_style") or "glowing"
-	return get_status_color(detected_status, icon_style, player)
+	return get_status_color(detected_status, settings.icon_style, player)
 end
 
 mod.hud_studio_status_icon_for_slot = function(hud_slot)
@@ -1201,8 +1227,11 @@ mod.hud_studio_aggro_color = function(status)
 		is_personal = true
 	end
 
-	local enabled = is_personal and mod:get("aggro_enable_on_self") or mod:get("aggro_enable_on_teammates")
-	if enabled == false then
+	local enabled = settings.aggro_on_teammates
+	if is_personal then
+		enabled = settings.aggro_on_self
+	end
+	if not enabled then
 		return nil
 	end
 
@@ -1211,8 +1240,7 @@ mod.hud_studio_aggro_color = function(status)
 		return nil
 	end
 
-	local type_enabled = mod:get("aggro_" .. aggro_type .. "_enabled")
-	if type_enabled == false then
+	if settings.aggro_enabled[aggro_type] == false then
 		return nil
 	end
 
@@ -1228,7 +1256,7 @@ mod.get_icon = function(status)
 end
 
 mod.get_color = function(status)
-	return mod.hud_studio_status_color(status) or { 255, 255, 255, 255 }
+	return mod.hud_studio_status_color(status) or COLOR_WHITE
 end
 
 mod.should_show_aggro = function(status)
@@ -1236,10 +1264,12 @@ mod.should_show_aggro = function(status)
 end
 
 mod.get_aggro_color = function(status)
-	return mod.hud_studio_aggro_color(status) or { 0, 255, 255, 255 }
+	return mod.hud_studio_aggro_color(status) or AGGRO_NONE_COLOR
 end
 
 mod.on_all_mods_loaded = function()
+	has_profile_pictures = get_mod("ProfilePictures") ~= nil
+
 	local hud_studio = get_mod("hud_studio")
 	if not hud_studio then
 		return
